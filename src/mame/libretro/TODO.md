@@ -15,12 +15,16 @@ Priorities: P1 first, P3 last.
 - **Per-core and per-game input configuration**: the system is always
   `libretro`, so all cores share one input mapping. Also show the core's
   button names (`RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS`) in the input menu.
-- **Refresh rate changes don't reach switchres**: with Flycast the mode sent
-  to the display stayed at 60.0000 Hz while the core reported 59.945 then
-  59.827 Hz (seen with `-video mister`), so with `-syncrefresh` the game
-  would run about 0.3% too fast. Check how a new frame period from
-  `RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO` goes through the screen
-  reconfiguration and the switchres resolution change check.
+- **Refresh rate changes don't reach switchres** (on hold, to discuss with
+  Calamity): a new refresh rate with the same size never switches the mode
+  on Linux. The SDL OSD only calls `check_resolution_change` when the
+  minimum size changes (`sdl_window_info::update`, a condition inherited
+  from MAME, where only the size matters), while the Windows OSD checks
+  every frame. It affects any GroovyMAME driver changing its refresh rate
+  alone; cores do it often (Flycast: 60, 59.945 then 59.827 Hz at the same
+  size). Reproduced with the test core (`TESTENV_FPS=1`) against the fake
+  MiSTer server. Fix: also compare the primary screen frame period there
+  (about 5 lines in `src/osd/sdl/window.cpp` and `window.h`).
 - **Hardware rendering**
   - Validate on Windows (WGL context, `d3d11` and `opengl` renderers): builds
     with MinGW, never run yet.
