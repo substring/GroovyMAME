@@ -15,8 +15,8 @@ Priorities: P1 first, P3 last.
 - **Per-core and per-game input configuration**: the system is always
   `libretro`, so all cores share one input mapping. Also show the core's
   button names (`RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS`) in the input menu.
-- **Refresh rate changes don't reach switchres** (on hold, to discuss with
-  Calamity): a new refresh rate with the same size never switches the mode
+- **Refresh rate changes don't reach switchres** (Calamity fixes it in the
+  next GroovyMAME version): a new refresh rate with the same size never switches the mode
   on Linux. The SDL OSD only calls `check_resolution_change` when the
   minimum size changes (`sdl_window_info::update`, a condition inherited
   from MAME, where only the size matters), while the Windows OSD checks
