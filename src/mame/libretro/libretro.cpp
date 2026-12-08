@@ -49,6 +49,7 @@
 
 #include "emu.h"
 
+#include "drivenum.h"
 #include "emuopts.h"
 #include "fileio.h"
 #include "runtimeopt.h"
@@ -242,6 +243,72 @@ bool accepts_extension(const char *extensions, const std::string &extension)
 	return extensions && !extension.empty() && (std::string("|") + strmakelower(extensions) + "|").find("|" + extension + "|") != std::string::npos;
 }
 
+// keys of the emulated keyboard of libretro_kbd, one input field each, in
+// this order over the KEY ports (US layout). Scroll Lock is left to MAME,
+// it toggles the UI controls
+struct retro_key_info
+{
+	unsigned    retrok;
+	input_code  code;
+	char32_t    ch;         // character, or 0
+	char32_t    shifted;    // with shift, or 0
+	const char *name;
+};
+
+const retro_key_info RETRO_KEYS[] =
+{
+	{ RETROK_a, KEYCODE_A, 'a', 'A', "A" }, { RETROK_b, KEYCODE_B, 'b', 'B', "B" }, { RETROK_c, KEYCODE_C, 'c', 'C', "C" },
+	{ RETROK_d, KEYCODE_D, 'd', 'D', "D" }, { RETROK_e, KEYCODE_E, 'e', 'E', "E" }, { RETROK_f, KEYCODE_F, 'f', 'F', "F" },
+	{ RETROK_g, KEYCODE_G, 'g', 'G', "G" }, { RETROK_h, KEYCODE_H, 'h', 'H', "H" }, { RETROK_i, KEYCODE_I, 'i', 'I', "I" },
+	{ RETROK_j, KEYCODE_J, 'j', 'J', "J" }, { RETROK_k, KEYCODE_K, 'k', 'K', "K" }, { RETROK_l, KEYCODE_L, 'l', 'L', "L" },
+	{ RETROK_m, KEYCODE_M, 'm', 'M', "M" }, { RETROK_n, KEYCODE_N, 'n', 'N', "N" }, { RETROK_o, KEYCODE_O, 'o', 'O', "O" },
+	{ RETROK_p, KEYCODE_P, 'p', 'P', "P" }, { RETROK_q, KEYCODE_Q, 'q', 'Q', "Q" }, { RETROK_r, KEYCODE_R, 'r', 'R', "R" },
+	{ RETROK_s, KEYCODE_S, 's', 'S', "S" }, { RETROK_t, KEYCODE_T, 't', 'T', "T" }, { RETROK_u, KEYCODE_U, 'u', 'U', "U" },
+	{ RETROK_v, KEYCODE_V, 'v', 'V', "V" }, { RETROK_w, KEYCODE_W, 'w', 'W', "W" }, { RETROK_x, KEYCODE_X, 'x', 'X', "X" },
+	{ RETROK_y, KEYCODE_Y, 'y', 'Y', "Y" }, { RETROK_z, KEYCODE_Z, 'z', 'Z', "Z" },
+	{ RETROK_1, KEYCODE_1, '1', '!', "1" }, { RETROK_2, KEYCODE_2, '2', '@', "2" }, { RETROK_3, KEYCODE_3, '3', '#', "3" },
+	{ RETROK_4, KEYCODE_4, '4', '$', "4" }, { RETROK_5, KEYCODE_5, '5', '%', "5" }, { RETROK_6, KEYCODE_6, '6', '^', "6" },
+	{ RETROK_7, KEYCODE_7, '7', '&', "7" }, { RETROK_8, KEYCODE_8, '8', '*', "8" }, { RETROK_9, KEYCODE_9, '9', '(', "9" },
+	{ RETROK_0, KEYCODE_0, '0', ')', "0" },
+	{ RETROK_MINUS, KEYCODE_MINUS, '-', '_', "-" }, { RETROK_EQUALS, KEYCODE_EQUALS, '=', '+', "=" },
+	{ RETROK_LEFTBRACKET, KEYCODE_OPENBRACE, '[', '{', "[" }, { RETROK_RIGHTBRACKET, KEYCODE_CLOSEBRACE, ']', '}', "]" },
+	{ RETROK_BACKSLASH, KEYCODE_BACKSLASH, '\\', '|', "\\" }, { RETROK_SEMICOLON, KEYCODE_COLON, ';', ':', ";" },
+	{ RETROK_QUOTE, KEYCODE_QUOTE, '\'', '"', "'" }, { RETROK_BACKQUOTE, KEYCODE_TILDE, '`', '~', "`" },
+	{ RETROK_COMMA, KEYCODE_COMMA, ',', '<', "," }, { RETROK_PERIOD, KEYCODE_STOP, '.', '>', "." },
+	{ RETROK_SLASH, KEYCODE_SLASH, '/', '?', "/" }, { RETROK_OEM_102, KEYCODE_BACKSLASH2, '<', '>', "< > (ISO)" },
+	{ RETROK_RETURN, KEYCODE_ENTER, 13, 0, "Return" }, { RETROK_TAB, KEYCODE_TAB, 9, 0, "Tab" },
+	{ RETROK_BACKSPACE, KEYCODE_BACKSPACE, 8, 0, "Backspace" }, { RETROK_ESCAPE, KEYCODE_ESC, 27, 0, "Esc" },
+	{ RETROK_SPACE, KEYCODE_SPACE, ' ', 0, "Space" }, { RETROK_DELETE, KEYCODE_DEL, 127, 0, "Delete" },
+	{ RETROK_INSERT, KEYCODE_INSERT, 0, 0, "Insert" }, { RETROK_HOME, KEYCODE_HOME, 0, 0, "Home" },
+	{ RETROK_END, KEYCODE_END, 0, 0, "End" }, { RETROK_PAGEUP, KEYCODE_PGUP, 0, 0, "Page Up" },
+	{ RETROK_PAGEDOWN, KEYCODE_PGDN, 0, 0, "Page Down" },
+	{ RETROK_UP, KEYCODE_UP, 0, 0, "Up" }, { RETROK_DOWN, KEYCODE_DOWN, 0, 0, "Down" },
+	{ RETROK_LEFT, KEYCODE_LEFT, 0, 0, "Left" }, { RETROK_RIGHT, KEYCODE_RIGHT, 0, 0, "Right" },
+	{ RETROK_F1, KEYCODE_F1, 0, 0, "F1" }, { RETROK_F2, KEYCODE_F2, 0, 0, "F2" }, { RETROK_F3, KEYCODE_F3, 0, 0, "F3" },
+	{ RETROK_F4, KEYCODE_F4, 0, 0, "F4" }, { RETROK_F5, KEYCODE_F5, 0, 0, "F5" }, { RETROK_F6, KEYCODE_F6, 0, 0, "F6" },
+	{ RETROK_F7, KEYCODE_F7, 0, 0, "F7" }, { RETROK_F8, KEYCODE_F8, 0, 0, "F8" }, { RETROK_F9, KEYCODE_F9, 0, 0, "F9" },
+	{ RETROK_F10, KEYCODE_F10, 0, 0, "F10" }, { RETROK_F11, KEYCODE_F11, 0, 0, "F11" }, { RETROK_F12, KEYCODE_F12, 0, 0, "F12" },
+	{ RETROK_F13, KEYCODE_F13, 0, 0, "F13" }, { RETROK_F14, KEYCODE_F14, 0, 0, "F14" }, { RETROK_F15, KEYCODE_F15, 0, 0, "F15" },
+	{ RETROK_PAUSE, KEYCODE_PAUSE, 0, 0, "Pause" }, { RETROK_PRINT, KEYCODE_PRTSCR, 0, 0, "Print Screen" },
+	{ RETROK_MENU, KEYCODE_MENU, 0, 0, "Menu" },
+	{ RETROK_CAPSLOCK, KEYCODE_CAPSLOCK, 0, 0, "Caps Lock" }, { RETROK_NUMLOCK, KEYCODE_NUMLOCK, 0, 0, "Num Lock" },
+	{ RETROK_LSHIFT, KEYCODE_LSHIFT, UCHAR_SHIFT_1, 0, "Left Shift" }, { RETROK_RSHIFT, KEYCODE_RSHIFT, UCHAR_SHIFT_1, 0, "Right Shift" },
+	{ RETROK_LCTRL, KEYCODE_LCONTROL, UCHAR_SHIFT_2, 0, "Left Ctrl" }, { RETROK_RCTRL, KEYCODE_RCONTROL, UCHAR_SHIFT_2, 0, "Right Ctrl" },
+	{ RETROK_LALT, KEYCODE_LALT, 0, 0, "Left Alt" }, { RETROK_RALT, KEYCODE_RALT, 0, 0, "Right Alt" },
+	{ RETROK_LSUPER, KEYCODE_LWIN, 0, 0, "Left Super" }, { RETROK_RSUPER, KEYCODE_RWIN, 0, 0, "Right Super" },
+	{ RETROK_KP0, KEYCODE_0_PAD, '0', 0, "Keypad 0" }, { RETROK_KP1, KEYCODE_1_PAD, '1', 0, "Keypad 1" },
+	{ RETROK_KP2, KEYCODE_2_PAD, '2', 0, "Keypad 2" }, { RETROK_KP3, KEYCODE_3_PAD, '3', 0, "Keypad 3" },
+	{ RETROK_KP4, KEYCODE_4_PAD, '4', 0, "Keypad 4" }, { RETROK_KP5, KEYCODE_5_PAD, '5', 0, "Keypad 5" },
+	{ RETROK_KP6, KEYCODE_6_PAD, '6', 0, "Keypad 6" }, { RETROK_KP7, KEYCODE_7_PAD, '7', 0, "Keypad 7" },
+	{ RETROK_KP8, KEYCODE_8_PAD, '8', 0, "Keypad 8" }, { RETROK_KP9, KEYCODE_9_PAD, '9', 0, "Keypad 9" },
+	{ RETROK_KP_PERIOD, KEYCODE_DEL_PAD, '.', 0, "Keypad ." }, { RETROK_KP_DIVIDE, KEYCODE_SLASH_PAD, '/', 0, "Keypad /" },
+	{ RETROK_KP_MULTIPLY, KEYCODE_ASTERISK, '*', 0, "Keypad *" }, { RETROK_KP_MINUS, KEYCODE_MINUS_PAD, '-', 0, "Keypad -" },
+	{ RETROK_KP_PLUS, KEYCODE_PLUS_PAD, '+', 0, "Keypad +" }, { RETROK_KP_ENTER, KEYCODE_ENTER_PAD, 13, 0, "Keypad Enter" },
+	{ RETROK_KP_EQUALS, KEYCODE_EQUALS_PAD, '=', 0, "Keypad =" },
+};
+
+constexpr unsigned KEY_PORTS = (std::size(RETRO_KEYS) + 31) / 32;
+
 
 //**************************************************************************
 //  DRIVER STATE
@@ -258,6 +325,7 @@ public:
 		, m_pads(*this, "PAD%u", 1U)
 		, m_stick_x(*this, "STICKX%u", 1U)
 		, m_stick_y(*this, "STICKY%u", 1U)
+		, m_keys(*this, "KEY%u", 0U)
 	{
 	}
 
@@ -357,6 +425,7 @@ private:
 	required_ioport_array<MAX_PADS> m_pads;
 	required_ioport_array<MAX_PADS> m_stick_x;
 	required_ioport_array<MAX_PADS> m_stick_y;
+	optional_ioport_array<KEY_PORTS> m_keys;  // libretro_kbd only
 
 	osd::dynamic_module::ptr m_module;
 	core_api                 m_api;
@@ -394,6 +463,18 @@ private:
 	u64                      m_audio_frames = 0;
 	unsigned                 m_paced_frames = 0;
 	unsigned                 m_skipped_runs = 0;
+
+	// keyboard: read by the core, or sent as events to its callback
+	bool has_keyboard() const { return m_keys[0].found(); }
+	bool key_pressed(unsigned key) const { return BIT(m_keys[key / 32]->read(), key % 32); }
+	void want_keyboard(const char *why);
+	void send_key_events();
+	std::vector<int>         m_key_index;              // RETRO_KEYS index of each RETROK code, or -1
+	retro_keyboard_event_t   m_key_event = nullptr;
+	u32                      m_key_state[KEY_PORTS] = { };
+	bool                     m_caps_lock = false;
+	bool                     m_num_lock = false;
+	std::string              m_next_system;            // restart as this system
 
 	// time between two retro_run, for cores that ask for it
 	retro_frame_time_callback m_frame_time = { };
@@ -1105,7 +1186,14 @@ bool libretro_state::environment(unsigned cmd, void *data)
 
 	case RETRO_ENVIRONMENT_GET_INPUT_DEVICE_CAPABILITIES:
 		// what input_state answers to, keep in sync with it
-		*reinterpret_cast<uint64_t *>(data) = (1U << RETRO_DEVICE_JOYPAD) | (1U << RETRO_DEVICE_ANALOG);
+		// the keyboard is announced everywhere: a core that uses it moves to libretro_kbd
+		*reinterpret_cast<uint64_t *>(data) = (1U << RETRO_DEVICE_JOYPAD) | (1U << RETRO_DEVICE_ANALOG) | (1U << RETRO_DEVICE_KEYBOARD);
+		return true;
+
+	case RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK:
+		m_key_event = data ? reinterpret_cast<const retro_keyboard_callback *>(data)->callback : nullptr;
+		if (m_key_event)
+			want_keyboard("keyboard events");
 		return true;
 
 	// core options
@@ -1421,6 +1509,12 @@ void libretro_state::vblank(int state)
 	if (!state || !m_loaded)
 		return;
 
+	if (!m_next_system.empty() && m_next_system != "-")
+	{
+		machine().schedule_hard_reset();
+		return;
+	}
+
 	if (++m_paced_frames == 600)
 	{
 		if (m_skipped_runs)
@@ -1442,6 +1536,7 @@ void libretro_state::vblank(int state)
 	u64 const before = m_audio_frames;
 	{
 		libretro_gl_scope scope(m_gl.get());
+		send_key_events();
 		if (m_frame_time.callback)
 		{
 			// emulated time, so it follows MAME's speed and save states; the
@@ -1501,9 +1596,86 @@ int16_t libretro_state::input_state(unsigned port, unsigned device, unsigned ind
 			return (id < 16 && BIT(m_pads[port]->read(), id)) ? 0x7fff : 0;
 		return 0;
 
+	case RETRO_DEVICE_KEYBOARD:
+		if (!has_keyboard())
+		{
+			want_keyboard("keys read");
+			return 0;
+		}
+		return (id < m_key_index.size() && m_key_index[id] >= 0) ? key_pressed(m_key_index[id]) : 0;
+
 	default:
 		return 0;
 	}
+}
+
+// the keyboard is only on libretro_kbd: with it MAME starts with the UI
+// controls disabled (Scroll Lock toggles them), which console cores don't want;
+// the restart is asked from the first VBLANK, MAME drops it while starting
+void libretro_state::want_keyboard(const char *why)
+{
+	if (has_keyboard() || !m_next_system.empty())
+		return;
+
+	m_next_system = std::string(machine().system().name) + "_kbd";
+	if (driver_list::find(m_next_system.c_str()) < 0)
+	{
+		m_next_system = "-";
+		return;
+	}
+	// cores may ask before they're loaded, the library name isn't known yet
+	osd_printf_info("libretro: %s uses a keyboard (%s), restarting as %s\n",
+			m_library_name.empty() ? std::string(core_filename_extract_base(m_core_path, true)) : m_library_name, why, m_next_system);
+}
+
+// the state of the keys turned into events, before each retro_run
+void libretro_state::send_key_events()
+{
+	if (!m_key_event || !has_keyboard())
+		return;
+
+	u32 state[KEY_PORTS];
+	for (unsigned i = 0; i < KEY_PORTS; i++)
+		state[i] = m_keys[i]->read();
+	auto const down = [&state] (unsigned retrok)
+	{
+		for (unsigned i = 0; i < std::size(RETRO_KEYS); i++)
+			if (RETRO_KEYS[i].retrok == retrok)
+				return BIT(state[i / 32], i % 32) != 0;
+		return false;
+	};
+
+	for (unsigned i = 0; i < std::size(RETRO_KEYS); i++)
+	{
+		bool const now = BIT(state[i / 32], i % 32);
+		if (now == bool(BIT(m_key_state[i / 32], i % 32)))
+			continue;
+
+		retro_key_info const &key = RETRO_KEYS[i];
+		if (now && key.retrok == RETROK_CAPSLOCK)
+			m_caps_lock = !m_caps_lock;
+		if (now && key.retrok == RETROK_NUMLOCK)
+			m_num_lock = !m_num_lock;
+
+		bool const shift = down(RETROK_LSHIFT) || down(RETROK_RSHIFT);
+		uint16_t modifiers = 0;
+		if (shift) modifiers |= RETROKMOD_SHIFT;
+		if (down(RETROK_LCTRL) || down(RETROK_RCTRL)) modifiers |= RETROKMOD_CTRL;
+		if (down(RETROK_LALT) || down(RETROK_RALT)) modifiers |= RETROKMOD_ALT;
+		if (down(RETROK_LSUPER) || down(RETROK_RSUPER)) modifiers |= RETROKMOD_META;
+		if (m_caps_lock) modifiers |= RETROKMOD_CAPSLOCK;
+		if (m_num_lock) modifiers |= RETROKMOD_NUMLOCK;
+
+		// the character goes with the key press only, caps lock shifts letters
+		char32_t ch = 0;
+		if (now && key.ch && key.ch < UCHAR_PRIVATE)
+		{
+			bool const letter = (key.ch >= 'a') && (key.ch <= 'z');
+			ch = ((shift != (letter && m_caps_lock)) && key.shifted) ? key.shifted : key.ch;
+		}
+		m_key_event(now, key.retrok, ch, modifiers);
+	}
+	std::copy(std::begin(state), std::end(state), std::begin(m_key_state));
 }
 
 
@@ -1551,6 +1723,10 @@ void libretro_state::machine_start()
 		throw emu_fatalerror("libretro: no core specified, use -L\n");
 
 	m_frame.allocate(640, 480);
+
+	m_key_index.assign(RETROK_LAST, -1);
+	for (unsigned i = 0; i < std::size(RETRO_KEYS); i++)
+		m_key_index[RETRO_KEYS[i].retrok] = i;
 
 	load_core();
 
@@ -1650,6 +1826,10 @@ void libretro_state::machine_exit()
 		std::error_code ec;
 		std::filesystem::remove(m_temp_content, ec);
 	}
+
+	// the hard reset that follows starts this system, with the same options
+	if (!m_next_system.empty() && m_next_system != "-")
+		machine().options().set_system_name(std::string(m_next_system));
 }
 
 
@@ -1687,6 +1867,22 @@ INPUT_PORTS_START( libretro )
 	}
 INPUT_PORTS_END
 
+INPUT_PORTS_START( libretro_kbd )
+	PORT_INCLUDE( libretro )
+	for (unsigned i = 0; i < std::size(RETRO_KEYS); i++)
+	{
+		retro_key_info const &key = RETRO_KEYS[i];
+		if (!(i % 32))
+			PORT_START(util::string_format("KEY%u", i / 32).c_str())
+		PORT_BIT(1U << (i % 32), IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME(key.name) PORT_CODE(key.code)
+		// one PORT_CHAR per shift state
+		if (key.ch)
+			PORT_CHAR(key.ch)
+		if (key.shifted)
+			PORT_CHAR(key.shifted)
+	}
+INPUT_PORTS_END
+
 
 //**************************************************************************
 //  MACHINE CONFIGURATION
@@ -1715,8 +1911,12 @@ void libretro_state::libretro(machine_config &config)
 ROM_START( libretro )
 ROM_END
 
+ROM_START( libretro_kbd )
+ROM_END
+
 } // anonymous namespace
 
 
 //    YEAR  NAME      PARENT  COMPAT  MACHINE   INPUT     CLASS           INIT        COMPANY     FULLNAME            FLAGS
 CONS( 2026, libretro, 0,      0,      libretro, libretro, libretro_state, empty_init, "libretro core", "libretro core", MACHINE_SUPPORTS_SAVE )
+CONS( 2026, libretro_kbd, libretro, 0, libretro, libretro_kbd, libretro_state, empty_init, "libretro core", "libretro core (keyboard)", MACHINE_SUPPORTS_SAVE )

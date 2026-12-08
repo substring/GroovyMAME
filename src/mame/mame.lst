@@ -26730,6 +26730,7 @@ free220
 
 @source:libretro/libretro.cpp
 libretro
+libretro_kbd
 
 @source:linn/linndrum.cpp
 linndrum
