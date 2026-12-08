@@ -43,7 +43,10 @@
                               time clock (libretro/<content>.rtc)
 
     The screen is reconfigured to the geometry and refresh rate reported
-    by the core. Inputs are 4 RetroPads with a left analog stick.
+    by the core. Inputs are RetroPads with a left analog stick (as many as
+    MAME has players). libretro_kbd adds a full keyboard; a core that reads
+    keys restarts on it, cores that only take keyboard events must be
+    started on it (see README.md).
 
 ***************************************************************************/
 
@@ -467,7 +470,7 @@ private:
 	// keyboard: read by the core, or sent as events to its callback
 	bool has_keyboard() const { return m_keys[0].found(); }
 	bool key_pressed(unsigned key) const { return BIT(m_keys[key / 32]->read(), key % 32); }
-	void want_keyboard(const char *why);
+	void want_keyboard();
 	void send_key_events();
 	std::vector<int>         m_key_index;              // RETRO_KEYS index of each RETROK code, or -1
 	retro_keyboard_event_t   m_key_event = nullptr;
@@ -1191,9 +1194,9 @@ bool libretro_state::environment(unsigned cmd, void *data)
 		return true;
 
 	case RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK:
+		// not a reason to move to libretro_kbd: console cores like Flycast
+		// register it for an optional keyboard, computer cores read keys
 		m_key_event = data ? reinterpret_cast<const retro_keyboard_callback *>(data)->callback : nullptr;
-		if (m_key_event)
-			want_keyboard("keyboard events");
 		return true;
 
 	// core options
@@ -1599,7 +1602,7 @@ int16_t libretro_state::input_state(unsigned port, unsigned device, unsigned ind
 	case RETRO_DEVICE_KEYBOARD:
 		if (!has_keyboard())
 		{
-			want_keyboard("keys read");
+			want_keyboard();
 			return 0;
 		}
 		return (id < m_key_index.size() && m_key_index[id] >= 0) ? key_pressed(m_key_index[id]) : 0;
@@ -1612,7 +1615,7 @@ int16_t libretro_state::input_state(unsigned port, unsigned device, unsigned ind
 // the keyboard is only on libretro_kbd: with it MAME starts with the UI
 // controls disabled (Scroll Lock toggles them), which console cores don't want;
 // the restart is asked from the first VBLANK, MAME drops it while starting
-void libretro_state::want_keyboard(const char *why)
+void libretro_state::want_keyboard()
 {
 	if (has_keyboard() || !m_next_system.empty())
 		return;
@@ -1623,9 +1626,7 @@ void libretro_state::want_keyboard(const char *why)
 		m_next_system = "-";
 		return;
 	}
-	// cores may ask before they're loaded, the library name isn't known yet
-	osd_printf_info("libretro: %s uses a keyboard (%s), restarting as %s\n",
-			m_library_name.empty() ? std::string(core_filename_extract_base(m_core_path, true)) : m_library_name, why, m_next_system);
+	osd_printf_info("libretro: %s reads the keyboard, restarting as %s\n", m_library_name, m_next_system);
 }
 
 // the state of the keys turned into events, before each retro_run

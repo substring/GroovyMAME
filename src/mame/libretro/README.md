@@ -63,6 +63,27 @@ gmlibretro libretro -L flycast -cart "Game (Europe).gdi"
 Cores are looked up in `libretropath` (`libretro/` by default); add
 `-libretropath /path/to/cores` or give the full path to `-L`.
 
+## Keyboard
+
+Computer cores (Amiga, C64, CPC...) need a full keyboard. It is on the
+`libretro_kbd` system, a clone of `libretro`: there MAME starts with the
+UI controls disabled, so all keys go to the core, and Scroll Lock toggles
+them back (Tab menu, F-keys). The natural keyboard and paste work too.
+
+A core that reads keys (VICE, PUAE) restarts as `libretro_kbd` by itself.
+A core that only takes keyboard events doesn't: libretro can't tell a
+computer core from a console core with an optional keyboard (Flycast
+registers the same callback for the Dreamcast keyboard). For those
+computer cores (Caprice32), start `libretro_kbd` directly:
+
+```
+gmlibretro libretro_kbd -L cap32 -cart "Game.dsk"
+```
+
+The RetroPads keep their default keys: on `libretro_kbd` a key mapped to
+both acts on both, as with MAME computers that have joysticks. Play with
+a gamepad, type on the keyboard.
+
 ## BIOS files
 
 BIOS files go in the system directory (`libretro/system/` by default), in

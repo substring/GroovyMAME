@@ -62,7 +62,8 @@ Priorities: P1 first, P3 last.
   reach 99.7-100%. Each run emulates two frames within one frame slot, and
   the next slot skips `retro_run`; check whether the heavy frames overrun.
 - **Controller types** (`retro_set_controller_port_device`): right analog
-  stick, keyboard, mouse, lightgun, multitap, rumble.
+  stick, mouse, lightgun, multitap, rumble, and the optional keyboard of
+  console cores (Flycast's Dreamcast keyboard).
 - **Audio**: integrate with GroovyMAME's audio synchronization instead of
   the simple queue, validate on a CRT.
 - **Rewind**: check that MAME's `-rewind` works with the core states.
@@ -124,6 +125,9 @@ microphone, camera, sensors, location, MIDI.
 - OpenGL hardware rendered cores on Linux (EGL) and Windows (WGL), read back
   in the same frame, working with every video backend.
 - Content in zip and 7z archives.
+- Full keyboard on `libretro_kbd` (polled keys and keyboard events); cores
+  that read keys move to it, event-only computer cores (Caprice32) are
+  started on it by hand (see README).
 - Small environment calls: `GET_INPUT_MAX_USERS` (as many RetroPads as MAME
   has players), `GET_INPUT_DEVICE_CAPABILITIES`, `GET_JIT_CAPABLE`,
   `SET_VARIABLE`, `GET_USERNAME` (no name yet, see netplay).
