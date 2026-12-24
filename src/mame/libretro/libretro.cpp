@@ -1884,19 +1884,21 @@ void libretro_state::machine_exit()
 //  INPUT PORTS
 //**************************************************************************
 
+// MAME buttons by rows, like a six button cabinet: bottom row Y B A is 1 to 3,
+// top row L X R is 4 to 6 (A B C X Y Z on Sega cores)
 #define RETROPAD(n) \
 	PORT_START(util::string_format("PAD%u", n).c_str()) \
-	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_B,      IP_ACTIVE_HIGH, IPT_BUTTON1)                           PORT_PLAYER(n) \
-	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_Y,      IP_ACTIVE_HIGH, IPT_BUTTON3)                           PORT_PLAYER(n) \
+	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_B,      IP_ACTIVE_HIGH, IPT_BUTTON2)                           PORT_PLAYER(n) \
+	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_Y,      IP_ACTIVE_HIGH, IPT_BUTTON1)                           PORT_PLAYER(n) \
 	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_SELECT, IP_ACTIVE_HIGH, IPT_SELECT)                            PORT_PLAYER(n) \
 	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_START,  IP_ACTIVE_HIGH, IPT_START)                             PORT_PLAYER(n) \
 	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_UP,     IP_ACTIVE_HIGH, IPT_JOYSTICK_UP)    PORT_8WAY          PORT_PLAYER(n) \
 	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_DOWN,   IP_ACTIVE_HIGH, IPT_JOYSTICK_DOWN)  PORT_8WAY          PORT_PLAYER(n) \
 	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_LEFT,   IP_ACTIVE_HIGH, IPT_JOYSTICK_LEFT)  PORT_8WAY          PORT_PLAYER(n) \
 	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_RIGHT,  IP_ACTIVE_HIGH, IPT_JOYSTICK_RIGHT) PORT_8WAY          PORT_PLAYER(n) \
-	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_A,      IP_ACTIVE_HIGH, IPT_BUTTON2)                           PORT_PLAYER(n) \
-	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_X,      IP_ACTIVE_HIGH, IPT_BUTTON4)                           PORT_PLAYER(n) \
-	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_L,      IP_ACTIVE_HIGH, IPT_BUTTON5)                           PORT_PLAYER(n) \
+	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_A,      IP_ACTIVE_HIGH, IPT_BUTTON3)                           PORT_PLAYER(n) \
+	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_X,      IP_ACTIVE_HIGH, IPT_BUTTON5)                           PORT_PLAYER(n) \
+	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_L,      IP_ACTIVE_HIGH, IPT_BUTTON4)                           PORT_PLAYER(n) \
 	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_R,      IP_ACTIVE_HIGH, IPT_BUTTON6)                           PORT_PLAYER(n) \
 	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_L2,     IP_ACTIVE_HIGH, IPT_BUTTON7)                           PORT_PLAYER(n) \
 	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_R2,     IP_ACTIVE_HIGH, IPT_BUTTON8)                           PORT_PLAYER(n) \
