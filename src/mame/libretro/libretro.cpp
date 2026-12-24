@@ -471,6 +471,7 @@ private:
 	bool has_keyboard() const { return m_keys[0].found(); }
 	bool key_pressed(unsigned key) const { return BIT(m_keys[key / 32]->read(), key % 32); }
 	void want_keyboard();
+	void name_inputs(const retro_input_descriptor *descriptors);
 	void send_key_events();
 	std::vector<int>         m_key_index;              // RETRO_KEYS index of each RETROK code, or -1
 	retro_keyboard_event_t   m_key_event = nullptr;
@@ -1193,6 +1194,10 @@ bool libretro_state::environment(unsigned cmd, void *data)
 		*reinterpret_cast<uint64_t *>(data) = (1U << RETRO_DEVICE_JOYPAD) | (1U << RETRO_DEVICE_ANALOG) | (1U << RETRO_DEVICE_KEYBOARD);
 		return true;
 
+	case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
+		name_inputs(reinterpret_cast<const retro_input_descriptor *>(data));
+		return true;
+
 	case RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK:
 		// not a reason to move to libretro_kbd: console cores like Flycast
 		// register it for an optional keyboard, computer cores read keys
@@ -1398,7 +1403,6 @@ bool libretro_state::environment(unsigned cmd, void *data)
 
 	// informative, nothing to do
 	case RETRO_ENVIRONMENT_SET_PERFORMANCE_LEVEL:
-	case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
 	case RETRO_ENVIRONMENT_SET_CONTROLLER_INFO:
 	case RETRO_ENVIRONMENT_SET_SUBSYSTEM_INFO:
 	case RETRO_ENVIRONMENT_SET_MEMORY_MAPS:
@@ -1609,6 +1613,48 @@ int16_t libretro_state::input_state(unsigned port, unsigned device, unsigned ind
 
 	default:
 		return 0;
+	}
+}
+
+// the input menu shows what the core calls each button for the loaded game,
+// after the RetroPad name: "P1 B: Jump"; buttons it doesn't describe keep
+// their RetroPad name
+void libretro_state::name_inputs(const retro_input_descriptor *descriptors)
+{
+	auto const field_of = [] (ioport_port &port, ioport_value mask) -> ioport_field *
+	{
+		for (ioport_field &field : port.fields())
+			if (field.mask() & mask)
+				return &field;
+		return nullptr;
+	};
+
+	for (unsigned port = 0; port < MAX_PADS; port++)
+		for (ioport_port *ioport : { m_pads[port].target(), m_stick_x[port].target(), m_stick_y[port].target() })
+			for (ioport_field &field : ioport->fields())
+				field.live().name.clear();
+
+	for (auto *desc = descriptors; desc && desc->description; desc++)
+	{
+		if (desc->port >= MAX_PADS || !*desc->description)
+			continue;
+
+		ioport_field *field = nullptr;
+		switch (desc->device & RETRO_DEVICE_MASK)
+		{
+		case RETRO_DEVICE_JOYPAD:
+			if (desc->id < 16)
+				field = field_of(*m_pads[desc->port], 1U << desc->id);
+			break;
+		case RETRO_DEVICE_ANALOG:
+			if (desc->index == RETRO_DEVICE_INDEX_ANALOG_LEFT)
+				field = field_of((desc->id == RETRO_DEVICE_ID_ANALOG_X) ? *m_stick_x[desc->port] : *m_stick_y[desc->port], ~ioport_value(0));
+			break;
+		}
+
+		// some cores describe a button twice, the first one is kept
+		if (field && field->live().name.empty())
+			field->live().name = field->name() + ": " + desc->description;
 	}
 }
 
