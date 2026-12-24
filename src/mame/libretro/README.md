@@ -63,6 +63,20 @@ gmlibretro libretro -L flycast -cart "Game (Europe).gdi"
 Cores are looked up in `libretropath` (`libretro/` by default); add
 `-libretropath /path/to/cores` or give the full path to `-L`.
 
+## Input mapping
+
+The RetroPads are MAME inputs named after MAME's buttons, followed by
+what the core calls them for the loaded game: `P1 Button 1: A`. The
+buttons are numbered by rows, like a six button cabinet: the bottom row
+of the RetroPad (Y B A) is Button 1 to 3, the top row (L X R) Button 4
+to 6, then L2 R2 L3 R3 are Button 7 to 10.
+
+What is set in **Input (this system)** belongs to the core and is saved
+in `cfg/libretro/<core name>.cfg`, next to its options; **Input
+(general)** stays the mapping shared by all cores and MAME systems. So
+each core can have its own button order (the NES only uses B and A,
+CPS games in FBNeo put punches on Y X L...).
+
 ## Keyboard
 
 Computer cores (Amiga, C64, CPC...) need a full keyboard. It is on the

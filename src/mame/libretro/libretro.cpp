@@ -37,7 +37,9 @@
                               (RetroArch format: key = "value"), written
                               when they are changed in the Core Options
                               menu; <system directory>/<core name>.opt is
-                              also read, before it
+                              also read, before it. Input mapping of the
+                              core (Input (this system)) in
+                              libretro/<core name>.cfg
       -nvram_directory        save directory given to the core, battery
                               save RAM (libretro/<content>.srm) and real
                               time clock (libretro/<content>.rtc)
@@ -54,7 +56,9 @@
 
 #include "drivenum.h"
 #include "emuopts.h"
+#include "config.h"
 #include "fileio.h"
+#include "input.h"
 #include "runtimeopt.h"
 #include "screen.h"
 #include "speaker.h"
@@ -65,6 +69,7 @@
 #include "corestr.h"
 #include "path.h"
 #include "unzip.h"
+#include "xmlfile.h"
 
 #include "modules/lib/osdlib.h"
 
@@ -411,6 +416,12 @@ private:
 	void apply_option_value(option &opt);
 	void parse_options(std::istream &stream);
 	void load_options();
+
+	// input mapping per core: what is set in Input (this system) belongs to
+	// the core, in libretro/<core name>.cfg
+	void input_config_load(config_type cfg_type, config_level cfg_level, util::xml::data_node const *parentnode);
+	void input_config_save(config_type cfg_type, util::xml::data_node *parentnode);
+	std::string input_config_name() const { return std::string("libretro" PATH_SEPARATOR) + m_library_name + ".cfg"; }
 	void save_options();
 	void load_memory(unsigned id, const char *extension);
 	void save_memory(unsigned id, const char *extension);
@@ -727,6 +738,138 @@ bool libretro_state::extract_content(const std::string &archive, const char *ext
 		m_content.clear();
 	}
 	return to_file;
+}
+
+
+//**************************************************************************
+//  INPUT MAPPING PER CORE
+//**************************************************************************
+
+namespace {
+
+char const *const SEQ_TYPE_NAMES[] = { "standard", "decrement", "increment" };
+
+} // anonymous namespace
+
+// applied last, after default.cfg and libretro.cfg: the inputs the core
+// file doesn't mention go back to the general mapping of Input (general)
+void libretro_state::input_config_load(config_type cfg_type, config_level cfg_level, util::xml::data_node const *parentnode)
+{
+	if (cfg_type != config_type::FINAL || m_library_name.empty())
+		return;
+
+	util::xml::file::ptr root;
+	emu_file file(machine().options().cfg_directory(), OPEN_FLAG_READ);
+	if (!file.open(input_config_name()))
+		root = util::xml::file::read(file, nullptr);
+	util::xml::data_node const *const corenode = root ? root->get_child("libretro_input") : nullptr;
+
+	for (auto &port : machine().ioport().ports())
+	{
+		for (ioport_field &field : port.second->fields())
+		{
+			ioport_field::user_settings settings;
+			field.get_user_settings(settings);
+			for (input_seq &seq : settings.seq)
+				seq.set_default();
+			for (std::string &cfg : settings.cfg)
+				cfg.clear();
+			settings.sensitivity = field.sensitivity();
+			settings.delta = field.delta();
+			settings.centerdelta = field.centerdelta();
+			settings.reverse = field.analog_reverse();
+			settings.toggle = field.toggle();
+
+			for (util::xml::data_node const *node = corenode ? corenode->get_child("port") : nullptr; node; node = node->get_next_sibling("port"))
+			{
+				if (strcmp(node->get_attribute_string("tag", ""), port.first.c_str()) || (node->get_attribute_int("mask", 0) != field.mask()))
+					continue;
+
+				for (util::xml::data_node const *seqnode = node->get_child("newseq"); seqnode; seqnode = seqnode->get_next_sibling("newseq"))
+				{
+					char const *const type = seqnode->get_attribute_string("type", "");
+					for (int i = 0; i < SEQ_TYPE_TOTAL; i++)
+						if (!strcmp(type, SEQ_TYPE_NAMES[i]))
+							machine().input().seq_from_tokens(settings.seq[i], seqnode->get_value() ? seqnode->get_value() : "");
+				}
+				settings.sensitivity = node->get_attribute_int("sensitivity", settings.sensitivity);
+				settings.delta = node->get_attribute_int("delta", settings.delta);
+				settings.centerdelta = node->get_attribute_int("centerdelta", settings.centerdelta);
+				settings.reverse = node->get_attribute_int("reverse", settings.reverse);
+				settings.toggle = node->get_attribute_int("toggle", settings.toggle);
+			}
+			field.set_user_settings(settings);
+		}
+	}
+	if (corenode)
+		osd_printf_verbose("libretro: input mapping read from %s\n", file.fullpath());
+}
+
+// written after libretro.cfg, with what differs from the general mapping
+void libretro_state::input_config_save(config_type cfg_type, util::xml::data_node *parentnode)
+{
+	if (cfg_type != config_type::FINAL || m_library_name.empty())
+		return;
+
+	util::xml::file::ptr const root(util::xml::file::create());
+	util::xml::data_node *const corenode = root->add_child("libretro_input", nullptr);
+	corenode->set_attribute("core", m_library_name.c_str());
+	bool changed = false;
+
+	for (auto &port : machine().ioport().ports())
+	{
+		for (ioport_field &field : port.second->fields())
+		{
+			ioport_field::user_settings settings;
+			field.get_user_settings(settings);
+			util::xml::data_node *node = nullptr;
+			auto const port_node = [&] ()
+			{
+				if (!node)
+				{
+					node = corenode->add_child("port", nullptr);
+					node->set_attribute("tag", port.first.c_str());
+					node->set_attribute_int("mask", field.mask());
+				}
+				return node;
+			};
+
+			for (int i = 0; i < SEQ_TYPE_TOTAL; i++)
+				if (field.seq(input_seq_type(i)) != field.defseq(input_seq_type(i)))
+					port_node()->add_child("newseq", machine().input().seq_to_tokens(settings.seq[i]).c_str())->set_attribute("type", SEQ_TYPE_NAMES[i]);
+			if (field.is_analog())
+			{
+				if (settings.sensitivity != field.sensitivity())
+					port_node()->set_attribute_int("sensitivity", settings.sensitivity);
+				if (settings.delta != field.delta())
+					port_node()->set_attribute_int("delta", settings.delta);
+				if (settings.centerdelta != field.centerdelta())
+					port_node()->set_attribute_int("centerdelta", settings.centerdelta);
+				if (settings.reverse != field.analog_reverse())
+					port_node()->set_attribute_int("reverse", settings.reverse);
+			}
+			else if (settings.toggle != field.toggle())
+			{
+				port_node()->set_attribute_int("toggle", settings.toggle);
+			}
+			changed = changed || node;
+		}
+	}
+
+	// nothing changed for this core: no file
+	if (!changed)
+	{
+		std::error_code ec;
+		std::filesystem::remove(std::string(machine().options().cfg_directory()) + PATH_SEPARATOR + input_config_name(), ec);
+		return;
+	}
+	emu_file file(machine().options().cfg_directory(), OPEN_FLAG_WRITE | OPEN_FLAG_CREATE | OPEN_FLAG_CREATE_PATHS | OPEN_FLAG_NO_BOM);
+	if (file.open(input_config_name()))
+	{
+		osd_printf_error("libretro: can't save the input mapping in %s\n", machine().options().cfg_directory());
+		return;
+	}
+	root->write(file);
 }
 
 
@@ -1770,6 +1913,11 @@ void libretro_state::machine_start()
 		throw emu_fatalerror("libretro: no core specified, use -L\n");
 
 	m_frame.allocate(640, 480);
+
+	machine().configuration().config_register(
+			"libretro_input",
+			configuration_manager::load_delegate(&libretro_state::input_config_load, this),
+			configuration_manager::save_delegate(&libretro_state::input_config_save, this));
 
 	m_key_index.assign(RETROK_LAST, -1);
 	for (unsigned i = 0; i < std::size(RETRO_KEYS); i++)

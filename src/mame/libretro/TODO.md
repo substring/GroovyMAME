@@ -12,8 +12,8 @@ Priorities: P1 first, P3 last.
 - **Rotation and aspect ratio**: `RETRO_ENVIRONMENT_SET_ROTATION` (needed by
   FBNeo vertical games) and the aspect ratio reported by the core (the
   screen is fixed at 4:3 today).
-- **Per-core and per-game input configuration**: the system is always
-  `libretro`, so all cores share one input mapping.
+- **Per-game input configuration**, on top of the per-core one
+  (`cfg/libretro/<core name>.cfg`).
 - **Refresh rate changes don't reach switchres** (Calamity fixes it in the
   next GroovyMAME version): a new refresh rate with the same size never switches the mode
   on Linux. The SDL OSD only calls `check_resolution_change` when the
@@ -125,7 +125,9 @@ microphone, camera, sensors, location, MIDI.
   in the same frame, working with every video backend.
 - Content in zip and 7z archives.
 - Input menu shows the core's button names for the loaded game
-  (`SET_INPUT_DESCRIPTORS`): "P1 B: Jump".
+  (`SET_INPUT_DESCRIPTORS`): "P1 Button 1: A".
+- Input mapping per core: Input (this system) is saved in
+  `cfg/libretro/<core name>.cfg`.
 - Full keyboard on `libretro_kbd` (polled keys and keyboard events); cores
   that read keys move to it, event-only computer cores (Caprice32) are
   started on it by hand (see README).
