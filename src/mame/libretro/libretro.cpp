@@ -1617,8 +1617,8 @@ int16_t libretro_state::input_state(unsigned port, unsigned device, unsigned ind
 }
 
 // the input menu shows what the core calls each button for the loaded game,
-// after the RetroPad name: "P1 B: Jump"; buttons it doesn't describe keep
-// their RetroPad name
+// after the MAME name: "P1 Button 2: C"; buttons it doesn't describe keep
+// the MAME name
 void libretro_state::name_inputs(const retro_input_descriptor *descriptors)
 {
 	auto const field_of = [] (ioport_port &port, ioport_value mask) -> ioport_field *
@@ -1886,22 +1886,22 @@ void libretro_state::machine_exit()
 
 #define RETROPAD(n) \
 	PORT_START(util::string_format("PAD%u", n).c_str()) \
-	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_B,      IP_ACTIVE_HIGH, IPT_BUTTON1)        PORT_NAME("%p B")  PORT_PLAYER(n) \
-	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_Y,      IP_ACTIVE_HIGH, IPT_BUTTON3)        PORT_NAME("%p Y")  PORT_PLAYER(n) \
+	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_B,      IP_ACTIVE_HIGH, IPT_BUTTON1)                           PORT_PLAYER(n) \
+	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_Y,      IP_ACTIVE_HIGH, IPT_BUTTON3)                           PORT_PLAYER(n) \
 	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_SELECT, IP_ACTIVE_HIGH, IPT_SELECT)                            PORT_PLAYER(n) \
 	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_START,  IP_ACTIVE_HIGH, IPT_START)                             PORT_PLAYER(n) \
 	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_UP,     IP_ACTIVE_HIGH, IPT_JOYSTICK_UP)    PORT_8WAY          PORT_PLAYER(n) \
 	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_DOWN,   IP_ACTIVE_HIGH, IPT_JOYSTICK_DOWN)  PORT_8WAY          PORT_PLAYER(n) \
 	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_LEFT,   IP_ACTIVE_HIGH, IPT_JOYSTICK_LEFT)  PORT_8WAY          PORT_PLAYER(n) \
 	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_RIGHT,  IP_ACTIVE_HIGH, IPT_JOYSTICK_RIGHT) PORT_8WAY          PORT_PLAYER(n) \
-	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_A,      IP_ACTIVE_HIGH, IPT_BUTTON2)        PORT_NAME("%p A")  PORT_PLAYER(n) \
-	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_X,      IP_ACTIVE_HIGH, IPT_BUTTON4)        PORT_NAME("%p X")  PORT_PLAYER(n) \
-	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_L,      IP_ACTIVE_HIGH, IPT_BUTTON5)        PORT_NAME("%p L")  PORT_PLAYER(n) \
-	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_R,      IP_ACTIVE_HIGH, IPT_BUTTON6)        PORT_NAME("%p R")  PORT_PLAYER(n) \
-	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_L2,     IP_ACTIVE_HIGH, IPT_BUTTON7)        PORT_NAME("%p L2") PORT_PLAYER(n) \
-	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_R2,     IP_ACTIVE_HIGH, IPT_BUTTON8)        PORT_NAME("%p R2") PORT_PLAYER(n) \
-	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_L3,     IP_ACTIVE_HIGH, IPT_BUTTON9)        PORT_NAME("%p L3") PORT_PLAYER(n) \
-	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_R3,     IP_ACTIVE_HIGH, IPT_BUTTON10)       PORT_NAME("%p R3") PORT_PLAYER(n) \
+	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_A,      IP_ACTIVE_HIGH, IPT_BUTTON2)                           PORT_PLAYER(n) \
+	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_X,      IP_ACTIVE_HIGH, IPT_BUTTON4)                           PORT_PLAYER(n) \
+	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_L,      IP_ACTIVE_HIGH, IPT_BUTTON5)                           PORT_PLAYER(n) \
+	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_R,      IP_ACTIVE_HIGH, IPT_BUTTON6)                           PORT_PLAYER(n) \
+	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_L2,     IP_ACTIVE_HIGH, IPT_BUTTON7)                           PORT_PLAYER(n) \
+	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_R2,     IP_ACTIVE_HIGH, IPT_BUTTON8)                           PORT_PLAYER(n) \
+	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_L3,     IP_ACTIVE_HIGH, IPT_BUTTON9)                           PORT_PLAYER(n) \
+	PORT_BIT(1U << RETRO_DEVICE_ID_JOYPAD_R3,     IP_ACTIVE_HIGH, IPT_BUTTON10)                          PORT_PLAYER(n) \
 	PORT_START(util::string_format("STICKX%u", n).c_str()) \
 	PORT_BIT(0xffff, 0x8000, IPT_AD_STICK_X) PORT_MINMAX(0, 0xffff) PORT_SENSITIVITY(100) PORT_KEYDELTA(0x800) PORT_PLAYER(n) \
 	PORT_START(util::string_format("STICKY%u", n).c_str()) \
