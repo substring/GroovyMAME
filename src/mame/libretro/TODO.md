@@ -129,9 +129,8 @@ microphone, camera, sensors, location, MIDI.
   (`SET_INPUT_DESCRIPTORS`): "P1 Button 1: A".
 - Input mapping per core: Input (this system) is saved in
   `cfg/libretro/<core name>.cfg`.
-- Full keyboard on `libretro_kbd` (polled keys and keyboard events); cores
-  that read keys move to it, event-only computer cores (Caprice32) are
-  started on it by hand (see README).
+- Full keyboard (polled keys and keyboard events) for every core, the UI
+  controls start enabled and Scroll Lock disables them to type.
 - Small environment calls: `GET_INPUT_MAX_USERS` (as many RetroPads as MAME
   has players), `GET_INPUT_DEVICE_CAPABILITIES`, `GET_JIT_CAPABLE`,
   `SET_VARIABLE`, `GET_USERNAME` (no name yet, see netplay).

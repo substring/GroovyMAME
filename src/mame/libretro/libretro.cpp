@@ -46,15 +46,13 @@
 
     The screen is reconfigured to the geometry and refresh rate reported
     by the core. Inputs are RetroPads with a left analog stick (as many as
-    MAME has players). libretro_kbd adds a full keyboard; a core that reads
-    keys restarts on it, cores that only take keyboard events must be
-    started on it (see README.md).
+    MAME has players), light guns, and a full keyboard: the UI controls
+    start enabled, Scroll Lock disables them to type (see README.md).
 
 ***************************************************************************/
 
 #include "emu.h"
 
-#include "drivenum.h"
 #include "emuopts.h"
 #include "config.h"
 #include "fileio.h"
@@ -255,7 +253,7 @@ bool accepts_extension(const char *extensions, const std::string &extension)
 	return extensions && !extension.empty() && (std::string("|") + strmakelower(extensions) + "|").find("|" + extension + "|") != std::string::npos;
 }
 
-// keys of the emulated keyboard of libretro_kbd, one input field each, in
+// keys of the emulated keyboard, one input field each, in
 // this order over the KEY ports (US layout). Scroll Lock is left to MAME,
 // it toggles the UI controls
 struct retro_key_info
@@ -447,7 +445,7 @@ private:
 	required_ioport_array<MAX_PADS> m_stick_y;
 	required_ioport_array<MAX_PADS> m_gun_x;
 	required_ioport_array<MAX_PADS> m_gun_y;
-	optional_ioport_array<KEY_PORTS> m_keys;  // libretro_kbd only
+	required_ioport_array<KEY_PORTS> m_keys;
 
 	osd::dynamic_module::ptr m_module;
 	core_api                 m_api;
@@ -487,9 +485,7 @@ private:
 	unsigned                 m_skipped_runs = 0;
 
 	// keyboard: read by the core, or sent as events to its callback
-	bool has_keyboard() const { return m_keys[0].found(); }
 	bool key_pressed(unsigned key) const { return BIT(m_keys[key / 32]->read(), key % 32); }
-	void want_keyboard();
 	void name_inputs(const retro_input_descriptor *descriptors);
 	void send_key_events();
 	std::vector<int>         m_key_index;              // RETRO_KEYS index of each RETROK code, or -1
@@ -497,7 +493,6 @@ private:
 	u32                      m_key_state[KEY_PORTS] = { };
 	bool                     m_caps_lock = false;
 	bool                     m_num_lock = false;
-	std::string              m_next_system;            // restart as this system
 
 	// time between two retro_run, for cores that ask for it
 	retro_frame_time_callback m_frame_time = { };
@@ -1103,7 +1098,6 @@ void libretro_state::set_disc_option(std::string_view key, std::string_view valu
 }
 
 
-// a keyboard (Dreamcast keyboard of Flycast...) needs libretro_kbd
 void libretro_state::set_port_device(unsigned port, unsigned device)
 {
 	if (port >= MAX_PADS || !m_loaded)
@@ -1114,8 +1108,6 @@ void libretro_state::set_port_device(unsigned port, unsigned device)
 		libretro_gl_scope scope(m_gl.get());
 		m_api.set_controller_port_device(port, device);
 	}
-	if ((device & RETRO_DEVICE_MASK) == RETRO_DEVICE_KEYBOARD)
-		want_keyboard();
 }
 
 
@@ -1405,7 +1397,6 @@ bool libretro_state::environment(unsigned cmd, void *data)
 
 	case RETRO_ENVIRONMENT_GET_INPUT_DEVICE_CAPABILITIES:
 		// what input_state answers to, keep in sync with it
-		// the keyboard is announced everywhere: a core that uses it moves to libretro_kbd
 		*reinterpret_cast<uint64_t *>(data) = (1U << RETRO_DEVICE_JOYPAD) | (1U << RETRO_DEVICE_ANALOG) | (1U << RETRO_DEVICE_KEYBOARD)
 				| (1U << RETRO_DEVICE_LIGHTGUN) | (1U << RETRO_DEVICE_POINTER);
 		return true;
@@ -1415,8 +1406,6 @@ bool libretro_state::environment(unsigned cmd, void *data)
 		return true;
 
 	case RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK:
-		// not a reason to move to libretro_kbd: console cores like Flycast
-		// register it for an optional keyboard, computer cores read keys
 		m_key_event = data ? reinterpret_cast<const retro_keyboard_callback *>(data)->callback : nullptr;
 		return true;
 
@@ -1741,12 +1730,6 @@ void libretro_state::vblank(int state)
 	if (!state || !m_loaded)
 		return;
 
-	if (!m_next_system.empty() && m_next_system != "-")
-	{
-		machine().schedule_hard_reset();
-		return;
-	}
-
 	if (++m_paced_frames == 600)
 	{
 		if (m_skipped_runs)
@@ -1871,11 +1854,6 @@ int16_t libretro_state::input_state(unsigned port, unsigned device, unsigned ind
 	}
 
 	case RETRO_DEVICE_KEYBOARD:
-		if (!has_keyboard())
-		{
-			want_keyboard();
-			return 0;
-		}
 		return (id < m_key_index.size() && m_key_index[id] >= 0) ? key_pressed(m_key_index[id]) : 0;
 
 	default:
@@ -1925,27 +1903,10 @@ void libretro_state::name_inputs(const retro_input_descriptor *descriptors)
 	}
 }
 
-// the keyboard is only on libretro_kbd: with it MAME starts with the UI
-// controls disabled (Scroll Lock toggles them), which console cores don't want;
-// the restart is asked from the first VBLANK, MAME drops it while starting
-void libretro_state::want_keyboard()
-{
-	if (has_keyboard() || !m_next_system.empty())
-		return;
-
-	m_next_system = std::string(machine().system().name) + "_kbd";
-	if (driver_list::find(m_next_system.c_str()) < 0)
-	{
-		m_next_system = "-";
-		return;
-	}
-	osd_printf_info("libretro: %s uses the keyboard, restarting as %s\n", m_library_name, m_next_system);
-}
-
 // the state of the keys turned into events, before each retro_run
 void libretro_state::send_key_events()
 {
-	if (!m_key_event || !has_keyboard())
+	if (!m_key_event)
 		return;
 
 	u32 state[KEY_PORTS];
@@ -2037,6 +1998,11 @@ void libretro_state::machine_start()
 		throw emu_fatalerror("libretro: no core specified, use -L\n");
 
 	m_frame.allocate(640, 480);
+
+	// with a keyboard MAME starts with the UI controls disabled, as for
+	// computers; console cores want them, Scroll Lock disables them to type
+	// on computer cores. Before the UI starts, without overriding the user
+	machine().options().set_value(OPTION_UI_ACTIVE, true, OPTION_PRIORITY_DEFAULT);
 
 	machine().configuration().config_register(
 			"libretro_input",
@@ -2148,10 +2114,6 @@ void libretro_state::machine_exit()
 		std::error_code ec;
 		std::filesystem::remove(m_temp_content, ec);
 	}
-
-	// the hard reset that follows starts this system, with the same options
-	if (!m_next_system.empty() && m_next_system != "-")
-		machine().options().set_system_name(std::string(m_next_system));
 }
 
 
@@ -2193,10 +2155,7 @@ INPUT_PORTS_START( libretro )
 	{
 		RETROPAD(n)
 	}
-INPUT_PORTS_END
 
-INPUT_PORTS_START( libretro_kbd )
-	PORT_INCLUDE( libretro )
 	for (unsigned i = 0; i < std::size(RETRO_KEYS); i++)
 	{
 		retro_key_info const &key = RETRO_KEYS[i];
@@ -2239,12 +2198,8 @@ void libretro_state::libretro(machine_config &config)
 ROM_START( libretro )
 ROM_END
 
-ROM_START( libretro_kbd )
-ROM_END
-
 } // anonymous namespace
 
 
 //    YEAR  NAME      PARENT  COMPAT  MACHINE   INPUT     CLASS           INIT        COMPANY     FULLNAME            FLAGS
 CONS( 2026, libretro, 0,      0,      libretro, libretro, libretro_state, empty_init, "libretro core", "libretro core", MACHINE_SUPPORTS_SAVE )
-CONS( 2026, libretro_kbd, libretro, 0, libretro, libretro_kbd, libretro_state, empty_init, "libretro core", "libretro core (keyboard)", MACHINE_SUPPORTS_SAVE )

@@ -79,8 +79,7 @@ CPS games in FBNeo put punches on Y X L...).
 
 The device plugged in each port (light gun, multitap, mouse, keyboard...)
 is chosen in **Core Options > Controllers**, from the list of the core,
-like the Device Type of RetroArch, and saved in the same file. Choosing a
-keyboard restarts the core on `libretro_kbd`.
+like the Device Type of RetroArch, and saved in the same file.
 
 Light guns use MAME's light gun inputs (Lightgun X/Y of each player): a
 real gun, or the mouse with `-lightgun_device mouse`. The trigger is
@@ -90,24 +89,18 @@ cores), MAME doesn't draw one.
 
 ## Keyboard
 
-Computer cores (Amiga, C64, CPC...) need a full keyboard. It is on the
-`libretro_kbd` system, a clone of `libretro`: there MAME starts with the
-UI controls disabled, so all keys go to the core, and Scroll Lock toggles
-them back (Tab menu, F-keys). The natural keyboard and paste work too.
+Computer cores (Amiga, C64, CPC...) get a full keyboard (US layout), read
+as keys or sent as keyboard events with their characters. MAME starts
+with the UI controls enabled, so Tab, Esc, P and the F-keys work as usual;
+press **Scroll Lock** to disable them and send every key to the core, as
+with MAME computers, and again to get them back. Letters, digits and the
+other keys reach the core either way. The natural keyboard and paste work
+too. `-noui_active` in `mame.ini` or `libretro.ini` starts with the UI
+controls disabled instead.
 
-A core that reads keys (VICE, PUAE) restarts as `libretro_kbd` by itself.
-A core that only takes keyboard events doesn't: libretro can't tell a
-computer core from a console core with an optional keyboard (Flycast
-registers the same callback for the Dreamcast keyboard). For those
-computer cores (Caprice32), start `libretro_kbd` directly:
-
-```
-gmlibretro libretro_kbd -L cap32 -cart "Game.dsk"
-```
-
-The RetroPads keep their default keys: on `libretro_kbd` a key mapped to
-both acts on both, as with MAME computers that have joysticks. Play with
-a gamepad, type on the keyboard.
+The RetroPads keep their default keys: a key mapped to both acts on both,
+as with MAME computers that have joysticks. Play with a gamepad, type on
+the keyboard.
 
 ## BIOS files
 
