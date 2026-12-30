@@ -77,6 +77,11 @@ in `cfg/libretro/<core name>.cfg`, next to its options; **Input
 each core can have its own button order (the NES only uses B and A,
 CPS games in FBNeo put punches on Y X L...).
 
+The device plugged in each port (light gun, multitap, mouse, keyboard...)
+is chosen in **Core Options > Controllers**, from the list of the core,
+like the Device Type of RetroArch, and saved in the same file. Choosing a
+keyboard restarts the core on `libretro_kbd`.
+
 ## Keyboard
 
 Computer cores (Amiga, C64, CPC...) need a full keyboard. It is on the

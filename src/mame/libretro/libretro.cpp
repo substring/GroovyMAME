@@ -245,6 +245,10 @@ char const DISC_CATEGORY[] = "groovymame_disc";
 char const DISC_TRAY[] = "groovymame_disc_tray";
 char const DISC_INDEX[] = "groovymame_disc_index";
 
+// devices plugged in each port, from the list of the core
+char const CONTROLLER_CATEGORY[] = "groovymame_controllers";
+char const CONTROLLER_PORT[] = "groovymame_port";      // followed by the port number
+
 // extensions reported by cores are like "md|bin|zip"
 bool accepts_extension(const char *extensions, const std::string &extension)
 {
@@ -509,6 +513,11 @@ private:
 	// the core each time so it follows save states and the core's own changes
 	retro_disk_control_ext_callback m_disk = { };
 	mutable std::vector<category> m_menu_categories;
+
+	// devices of each port: offered by the core, chosen by the user
+	std::vector<std::vector<std::pair<std::string, unsigned> > > m_port_types;
+	unsigned                 m_port_device[MAX_PADS] = { };
+	void set_port_device(unsigned port, unsigned device);
 	mutable std::vector<option> m_menu_options;
 
 	std::vector<u8>          m_state;
@@ -801,6 +810,13 @@ void libretro_state::input_config_load(config_type cfg_type, config_level cfg_le
 			field.set_user_settings(settings);
 		}
 	}
+	// devices are given to the core once the game is loaded, like RetroArch does
+	for (util::xml::data_node const *node = corenode ? corenode->get_child("device") : nullptr; node; node = node->get_next_sibling("device"))
+	{
+		int const port = node->get_attribute_int("port", 0);
+		if (port >= 1 && port <= int(MAX_PADS))
+			set_port_device(port - 1, node->get_attribute_int("id", RETRO_DEVICE_JOYPAD));
+	}
 	if (corenode)
 		osd_printf_verbose("libretro: input mapping read from %s\n", file.fullpath());
 }
@@ -853,6 +869,17 @@ void libretro_state::input_config_save(config_type cfg_type, util::xml::data_nod
 				port_node()->set_attribute_int("toggle", settings.toggle);
 			}
 			changed = changed || node;
+		}
+	}
+
+	for (unsigned port = 0; port < MAX_PADS; port++)
+	{
+		if (m_port_device[port] != RETRO_DEVICE_JOYPAD)
+		{
+			util::xml::data_node *const node = corenode->add_child("device", nullptr);
+			node->set_attribute_int("port", port + 1);
+			node->set_attribute_int("id", m_port_device[port]);
+			changed = true;
 		}
 	}
 
@@ -944,6 +971,15 @@ void libretro_state::set_runtime_option(std::string_view key, std::string_view v
 {
 	if (key == DISC_TRAY || key == DISC_INDEX)
 		return set_disc_option(key, value);
+	if (key.starts_with(CONTROLLER_PORT))
+	{
+		unsigned port = 0, device = 0;
+		std::string_view const number = key.substr(std::size(CONTROLLER_PORT) - 1);
+		if ((std::from_chars(number.data(), number.data() + number.size(), port).ec == std::errc()) && port
+				&& (std::from_chars(value.data(), value.data() + value.size(), device).ec == std::errc()))
+			set_port_device(port - 1, device);
+		return;
+	}
 
 	option *const opt = find_option(key);
 	if (!opt || !m_loaded)
@@ -974,6 +1010,8 @@ const std::vector<runtime_option_provider::category> &libretro_state::runtime_op
 	m_menu_categories.clear();
 	if (has_discs())
 		m_menu_categories.push_back({ DISC_CATEGORY, "Disc Control" });
+	if (!m_port_types.empty())
+		m_menu_categories.push_back({ CONTROLLER_CATEGORY, "Controllers" });
 	m_menu_categories.insert(m_menu_categories.end(), m_option_categories.begin(), m_option_categories.end());
 	return m_menu_categories;
 }
@@ -1015,6 +1053,20 @@ const std::vector<runtime_option_provider::option> &libretro_state::runtime_opti
 		disc.value = std::to_string(m_disk.get_image_index());
 		m_menu_options.push_back(std::move(disc));
 	}
+	// like the Device Type of RetroArch
+	for (unsigned port = 0; port < m_port_types.size(); port++)
+	{
+		option device;
+		device.key = util::string_format("%s%u", CONTROLLER_PORT, port + 1);
+		device.label = util::string_format("Port %u", port + 1);
+		device.info = "Device plugged in this port, saved with the input mapping of the core";
+		device.category = CONTROLLER_CATEGORY;
+		for (auto const &[desc, id] : m_port_types[port])
+			device.values.emplace_back(std::to_string(id), desc);
+		device.default_value = std::to_string(RETRO_DEVICE_JOYPAD);
+		device.value = std::to_string(m_port_device[port]);
+		m_menu_options.push_back(std::move(device));
+	}
 	m_menu_options.insert(m_menu_options.end(), m_options.begin(), m_options.end());
 	return m_menu_options;
 }
@@ -1044,6 +1096,22 @@ void libretro_state::set_disc_option(std::string_view key, std::string_view valu
 		if (closed)
 			m_disk.set_eject_state(false);
 	}
+}
+
+
+// a keyboard (Dreamcast keyboard of Flycast...) needs libretro_kbd
+void libretro_state::set_port_device(unsigned port, unsigned device)
+{
+	if (port >= MAX_PADS || !m_loaded)
+		return;
+
+	m_port_device[port] = device;
+	{
+		libretro_gl_scope scope(m_gl.get());
+		m_api.set_controller_port_device(port, device);
+	}
+	if ((device & RETRO_DEVICE_MASK) == RETRO_DEVICE_KEYBOARD)
+		want_keyboard();
 }
 
 
@@ -1544,9 +1612,18 @@ bool libretro_state::environment(unsigned cmd, void *data)
 		machine().schedule_exit();
 		return true;
 
+	case RETRO_ENVIRONMENT_SET_CONTROLLER_INFO:
+		m_port_types.clear();
+		for (auto *info = reinterpret_cast<const retro_controller_info *>(data); info && info->types && m_port_types.size() < MAX_PADS; info++)
+		{
+			auto &types = m_port_types.emplace_back();
+			for (unsigned i = 0; i < info->num_types; i++)
+				types.emplace_back(info->types[i].desc ? info->types[i].desc : "?", info->types[i].id);
+		}
+		return true;
+
 	// informative, nothing to do
 	case RETRO_ENVIRONMENT_SET_PERFORMANCE_LEVEL:
-	case RETRO_ENVIRONMENT_SET_CONTROLLER_INFO:
 	case RETRO_ENVIRONMENT_SET_SUBSYSTEM_INFO:
 	case RETRO_ENVIRONMENT_SET_MEMORY_MAPS:
 	case RETRO_ENVIRONMENT_SET_SERIALIZATION_QUIRKS:
@@ -1815,7 +1892,7 @@ void libretro_state::want_keyboard()
 		m_next_system = "-";
 		return;
 	}
-	osd_printf_info("libretro: %s reads the keyboard, restarting as %s\n", m_library_name, m_next_system);
+	osd_printf_info("libretro: %s uses the keyboard, restarting as %s\n", m_library_name, m_next_system);
 }
 
 // the state of the keys turned into events, before each retro_run
@@ -1938,7 +2015,10 @@ void libretro_state::machine_start()
 	m_loaded = true;
 
 	for (unsigned port = 0; port < MAX_PADS; port++)
+	{
+		m_port_device[port] = RETRO_DEVICE_JOYPAD;
 		m_api.set_controller_port_device(port, RETRO_DEVICE_JOYPAD);
+	}
 
 	retro_system_av_info av = { };
 	m_api.get_system_av_info(&av);

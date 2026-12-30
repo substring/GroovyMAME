@@ -60,9 +60,9 @@ Priorities: P1 first, P3 last.
   window as well as to MiSTer, while Virtua Tennis 2 and Genesis Plus GX
   reach 99.7-100%. Each run emulates two frames within one frame slot, and
   the next slot skips `retro_run`; check whether the heavy frames overrun.
-- **Controller types** (`retro_set_controller_port_device`): right analog
-  stick, mouse, lightgun, multitap, rumble, and the optional keyboard of
-  console cores (Flycast's Dreamcast keyboard).
+- **Controller inputs**: the device of each port is chosen in Core Options
+  > Controllers; still missing are the inputs of light guns, mice, the right
+  analog stick, and rumble.
 - **Audio**: integrate with GroovyMAME's audio synchronization instead of
   the simple queue, validate on a CRT.
 - **Rewind**: check that MAME's `-rewind` works with the core states.
