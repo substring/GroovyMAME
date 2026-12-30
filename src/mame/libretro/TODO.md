@@ -61,8 +61,9 @@ Priorities: P1 first, P3 last.
   reach 99.7-100%. Each run emulates two frames within one frame slot, and
   the next slot skips `retro_run`; check whether the heavy frames overrun.
 - **Controller inputs**: the device of each port is chosen in Core Options
-  > Controllers; still missing are the inputs of light guns, mice, the right
-  analog stick, and rumble.
+  > Controllers, light guns are read from MAME's light gun inputs; still
+  missing are mice, the right analog stick, and rumble. Validate the gun
+  aim with a real game (edges, letterboxing).
 - **Audio**: integrate with GroovyMAME's audio synchronization instead of
   the simple queue, validate on a CRT.
 - **Rewind**: check that MAME's `-rewind` works with the core states.

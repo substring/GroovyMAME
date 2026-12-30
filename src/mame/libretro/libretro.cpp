@@ -337,6 +337,8 @@ public:
 		, m_pads(*this, "PAD%u", 1U)
 		, m_stick_x(*this, "STICKX%u", 1U)
 		, m_stick_y(*this, "STICKY%u", 1U)
+		, m_gun_x(*this, "GUNX%u", 1U)
+		, m_gun_y(*this, "GUNY%u", 1U)
 		, m_keys(*this, "KEY%u", 0U)
 	{
 	}
@@ -443,6 +445,8 @@ private:
 	required_ioport_array<MAX_PADS> m_pads;
 	required_ioport_array<MAX_PADS> m_stick_x;
 	required_ioport_array<MAX_PADS> m_stick_y;
+	required_ioport_array<MAX_PADS> m_gun_x;
+	required_ioport_array<MAX_PADS> m_gun_y;
 	optional_ioport_array<KEY_PORTS> m_keys;  // libretro_kbd only
 
 	osd::dynamic_module::ptr m_module;
@@ -1402,7 +1406,8 @@ bool libretro_state::environment(unsigned cmd, void *data)
 	case RETRO_ENVIRONMENT_GET_INPUT_DEVICE_CAPABILITIES:
 		// what input_state answers to, keep in sync with it
 		// the keyboard is announced everywhere: a core that uses it moves to libretro_kbd
-		*reinterpret_cast<uint64_t *>(data) = (1U << RETRO_DEVICE_JOYPAD) | (1U << RETRO_DEVICE_ANALOG) | (1U << RETRO_DEVICE_KEYBOARD);
+		*reinterpret_cast<uint64_t *>(data) = (1U << RETRO_DEVICE_JOYPAD) | (1U << RETRO_DEVICE_ANALOG) | (1U << RETRO_DEVICE_KEYBOARD)
+				| (1U << RETRO_DEVICE_LIGHTGUN) | (1U << RETRO_DEVICE_POINTER);
 		return true;
 
 	case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
@@ -1823,6 +1828,48 @@ int16_t libretro_state::input_state(unsigned port, unsigned device, unsigned ind
 			return (id < 16 && BIT(m_pads[port]->read(), id)) ? 0x7fff : 0;
 		return 0;
 
+	// light gun aim from MAME's light gun inputs (gun or mouse), from one
+	// edge of the screen to the other, its buttons are the player's buttons:
+	// trigger on Button 1, reload on Button 2 like MAME gun games
+	case RETRO_DEVICE_LIGHTGUN:
+	case RETRO_DEVICE_POINTER:
+	{
+		int const x = std::clamp<int>(int(m_gun_x[port]->read()) - 0x8000, -0x7fff, 0x7fff);
+		int const y = std::clamp<int>(int(m_gun_y[port]->read()) - 0x8000, -0x7fff, 0x7fff);
+		bool const offscreen = (std::abs(x) >= 0x7fff) || (std::abs(y) >= 0x7fff);
+		u32 const pad = m_pads[port]->read();
+		if ((device & RETRO_DEVICE_MASK) == RETRO_DEVICE_POINTER)
+		{
+			switch (id)
+			{
+			case RETRO_DEVICE_ID_POINTER_X:            return (index == 0) ? x : 0;
+			case RETRO_DEVICE_ID_POINTER_Y:            return (index == 0) ? y : 0;
+			case RETRO_DEVICE_ID_POINTER_PRESSED:      return (index == 0) && BIT(pad, RETRO_DEVICE_ID_JOYPAD_Y);
+			case RETRO_DEVICE_ID_POINTER_COUNT:        return BIT(pad, RETRO_DEVICE_ID_JOYPAD_Y);
+			case RETRO_DEVICE_ID_POINTER_IS_OFFSCREEN: return offscreen;
+			default:                                   return 0;
+			}
+		}
+		switch (id)
+		{
+		case RETRO_DEVICE_ID_LIGHTGUN_SCREEN_X:     return x;
+		case RETRO_DEVICE_ID_LIGHTGUN_SCREEN_Y:     return y;
+		case RETRO_DEVICE_ID_LIGHTGUN_IS_OFFSCREEN: return offscreen;
+		case RETRO_DEVICE_ID_LIGHTGUN_TRIGGER:      return BIT(pad, RETRO_DEVICE_ID_JOYPAD_Y);   // Button 1
+		case RETRO_DEVICE_ID_LIGHTGUN_RELOAD:       return BIT(pad, RETRO_DEVICE_ID_JOYPAD_B);   // Button 2
+		case RETRO_DEVICE_ID_LIGHTGUN_AUX_A:        return BIT(pad, RETRO_DEVICE_ID_JOYPAD_A);   // Button 3
+		case RETRO_DEVICE_ID_LIGHTGUN_AUX_B:        return BIT(pad, RETRO_DEVICE_ID_JOYPAD_L);   // Button 4
+		case RETRO_DEVICE_ID_LIGHTGUN_AUX_C:        return BIT(pad, RETRO_DEVICE_ID_JOYPAD_X);   // Button 5
+		case RETRO_DEVICE_ID_LIGHTGUN_START:        return BIT(pad, RETRO_DEVICE_ID_JOYPAD_START);
+		case RETRO_DEVICE_ID_LIGHTGUN_SELECT:       return BIT(pad, RETRO_DEVICE_ID_JOYPAD_SELECT);
+		case RETRO_DEVICE_ID_LIGHTGUN_DPAD_UP:      return BIT(pad, RETRO_DEVICE_ID_JOYPAD_UP);
+		case RETRO_DEVICE_ID_LIGHTGUN_DPAD_DOWN:    return BIT(pad, RETRO_DEVICE_ID_JOYPAD_DOWN);
+		case RETRO_DEVICE_ID_LIGHTGUN_DPAD_LEFT:    return BIT(pad, RETRO_DEVICE_ID_JOYPAD_LEFT);
+		case RETRO_DEVICE_ID_LIGHTGUN_DPAD_RIGHT:   return BIT(pad, RETRO_DEVICE_ID_JOYPAD_RIGHT);
+		default:                                    return 0;   // the old relative X/Y aren't supported
+		}
+	}
+
 	case RETRO_DEVICE_KEYBOARD:
 		if (!has_keyboard())
 		{
@@ -2135,7 +2182,11 @@ void libretro_state::machine_exit()
 	PORT_START(util::string_format("STICKX%u", n).c_str()) \
 	PORT_BIT(0xffff, 0x8000, IPT_AD_STICK_X) PORT_MINMAX(0, 0xffff) PORT_SENSITIVITY(100) PORT_KEYDELTA(0x800) PORT_PLAYER(n) \
 	PORT_START(util::string_format("STICKY%u", n).c_str()) \
-	PORT_BIT(0xffff, 0x8000, IPT_AD_STICK_Y) PORT_MINMAX(0, 0xffff) PORT_SENSITIVITY(100) PORT_KEYDELTA(0x800) PORT_PLAYER(n)
+	PORT_BIT(0xffff, 0x8000, IPT_AD_STICK_Y) PORT_MINMAX(0, 0xffff) PORT_SENSITIVITY(100) PORT_KEYDELTA(0x800) PORT_PLAYER(n) \
+	PORT_START(util::string_format("GUNX%u", n).c_str()) \
+	PORT_BIT(0xffff, 0x8000, IPT_LIGHTGUN_X) PORT_MINMAX(0, 0xffff) PORT_SENSITIVITY(100) PORT_KEYDELTA(0x800) PORT_PLAYER(n) \
+	PORT_START(util::string_format("GUNY%u", n).c_str()) \
+	PORT_BIT(0xffff, 0x8000, IPT_LIGHTGUN_Y) PORT_MINMAX(0, 0xffff) PORT_SENSITIVITY(100) PORT_KEYDELTA(0x800) PORT_PLAYER(n)
 
 INPUT_PORTS_START( libretro )
 	for (unsigned n = 1; n <= MAX_PADS; n++)

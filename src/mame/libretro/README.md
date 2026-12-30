@@ -82,6 +82,12 @@ is chosen in **Core Options > Controllers**, from the list of the core,
 like the Device Type of RetroArch, and saved in the same file. Choosing a
 keyboard restarts the core on `libretro_kbd`.
 
+Light guns use MAME's light gun inputs (Lightgun X/Y of each player): a
+real gun, or the mouse with `-lightgun_device mouse`. The trigger is
+Button 1 and reload Button 2, like MAME gun games, then Button 3 to 5 are
+the auxiliary buttons. The crosshair is the core's own (an option of most
+cores), MAME doesn't draw one.
+
 ## Keyboard
 
 Computer cores (Amiga, C64, CPC...) need a full keyboard. It is on the
